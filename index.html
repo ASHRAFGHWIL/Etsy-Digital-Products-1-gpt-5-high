@@ -1,0 +1,712 @@
+Below is a complete, single-file HTML page you can save as index.html and open in a browser. It embeds representative (virtual) Etsy digital product data, uses Chart.js for line/bar charts, and Plotly for a map (scattergeo). Everything is self-contained, pulls libraries via CDN, and provides interactive filtering (category, date range), sorting (sales, rating, profitability), and dynamic stats.
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Etsy Digital Products — Trends Dashboard (Interactive)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Libraries via CDN (as requested) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.plot.ly/plotly-2.32.0.min.js"></script>
+
+  <style>
+    :root{
+      --bg:#0f1220;
+      --card:#151935;
+      --text:#e9ecff;
+      --muted:#aeb6ff;
+      --accent:#7aa2ff;
+      --accent-2:#9f7aff;
+      --ok:#3ddc97;
+      --warn:#ffcf66;
+      --bad:#ff6b6b;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, 'Apple Color Emoji', 'Segoe UI Emoji';
+      background: radial-gradient(1200px 800px at 20% -10%, #18204b, transparent), var(--bg);
+      color:var(--text);
+      line-height:1.4;
+    }
+    header{
+      padding:28px 20px 12px;
+      border-bottom:1px solid rgba(255,255,255,.06);
+      background: linear-gradient(180deg, rgba(255,255,255,.02), transparent);
+    }
+    .wrap{max-width:1200px;margin:0 auto;padding:12px 20px 28px;}
+    h1{font-size:1.6rem;margin:0 0 4px}
+    .sub{color:var(--muted);font-size:.95rem;margin:0 0 6px}
+    .controls{
+      display:grid;
+      gap:12px;
+      grid-template-columns: repeat(6, minmax(140px, 1fr));
+      align-items:end;
+      margin-top:14px;
+    }
+    .control{
+      display:flex; flex-direction:column; gap:6px;
+      background:var(--card);
+      padding:10px 12px; border-radius:10px;
+      border:1px solid rgba(255,255,255,.06);
+    }
+    label{font-size:.8rem;color:var(--muted)}
+    select, button{
+      padding:8px 10px;
+      border-radius:8px;
+      border:1px solid rgba(255,255,255,.12);
+      background:#0d1126; color:var(--text);
+      outline:none;
+    }
+    button{
+      cursor:pointer; transition:.2s;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      border:none;
+    }
+    button:hover{filter:brightness(1.05)}
+    .grid{
+      display:grid; gap:16px; margin-top:18px;
+      grid-template-columns: 1.3fr .7fr;
+    }
+    .panel{
+      background:var(--card); border:1px solid rgba(255,255,255,.06);
+      border-radius:12px; padding:14px;
+    }
+    .panel h3{margin:0 0 10px;font-size:1rem;color:#fff}
+    .stats{
+      display:grid; gap:10px; grid-template-columns: repeat(6, 1fr);
+    }
+    .stat{
+      padding:10px 12px; border-radius:10px;
+      background:#0d1126; border:1px solid rgba(255,255,255,.06);
+    }
+    .stat .k{font-size:.78rem;color:var(--muted);margin-bottom:4px}
+    .stat .v{font-size:1.1rem;font-weight:600}
+    .charts{
+      display:grid; gap:16px; grid-template-columns:1fr 1fr;
+      align-items:stretch;
+    }
+    .chartBox{height:420px;}
+    .mapBox{height:500px;}
+    footer{
+      color:var(--muted); font-size:.95rem;
+      border-top:1px solid rgba(255,255,255,.08);
+      margin-top:20px; padding-top:14px;
+    }
+    @media (max-width: 980px){
+      .controls{grid-template-columns: 1fr 1fr}
+      .charts{grid-template-columns:1fr}
+      .stats{grid-template-columns:1fr 1fr 1fr}
+      .mapBox{height:420px;}
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <h1>Etsy Digital Products — Trends Dashboard</h1>
+      <p class="sub">Virtual dataset inspired by analytics tools (eRank, Jungle Scout, etc.). Explore product category trends, time windows, and sort by sales, rating, or profitability (revenue proxy).</p>
+
+      <div class="controls">
+        <div class="control">
+          <label for="categorySelect">Category</label>
+          <select id="categorySelect">
+            <option value="All">All</option>
+            <option>Laser Engraving & Cutting Designs</option>
+            <option>Stock Photos & Customization</option>
+            <option>SVG Files</option>
+            <option>Ancient Rural & Pharaonic Images</option>
+            <option>Canva Templates</option>
+          </select>
+        </div>
+        <div class="control">
+          <label for="monthsSelect">Date range</label>
+          <select id="monthsSelect">
+            <option value="6">Last 6 months</option>
+            <option value="3">Last 3 months</option>
+            <option value="12" selected>Last 12 months</option>
+          </select>
+        </div>
+        <div class="control">
+          <label for="sortSelect">Sort by</label>
+          <select id="sortSelect">
+            <option value="sales" selected>Sales</option>
+            <option value="rating">Rating</option>
+            <option value="profitability">Profitability (Revenue)</option>
+          </select>
+        </div>
+        <div class="control">
+          <label for="metricSelect">Line metric</label>
+          <select id="metricSelect">
+            <option value="sales" selected>Sales</option>
+            <option value="rating">Rating</option>
+          </select>
+        </div>
+        <div class="control">
+          <label for="topNSelect">Top N products</label>
+          <select id="topNSelect">
+            <option>3</option><option selected>5</option><option>10</option>
+          </select>
+        </div>
+        <div class="control">
+          <label>&nbsp;</label>
+          <button id="resetBtn">Reset</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="panel">
+      <h3>Summary</h3>
+      <div class="stats">
+        <div class="stat"><div class="k">Products</div><div class="v" id="statProducts">—</div></div>
+        <div class="stat"><div class="k">Avg Price</div><div class="v" id="statAvgPrice">—</div></div>
+        <div class="stat"><div class="k">Avg Rating</div><div class="v" id="statAvgRating">—</div></div>
+        <div class="stat"><div class="k">Sales (range)</div><div class="v" id="statSales">—</div></div>
+        <div class="stat"><div class="k">Revenue (range)</div><div class="v" id="statRevenue">—</div></div>
+        <div class="stat"><div class="k">Monthly Growth</div><div class="v" id="statGrowth">—</div></div>
+      </div>
+    </section>
+
+    <section class="charts">
+      <div class="panel">
+        <h3>Trend Line — Top Products over Time</h3>
+        <div class="chartBox"><canvas id="lineChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <h3>Bar Comparison — Categories or Products</h3>
+        <div class="chartBox"><canvas id="barChart"></canvas></div>
+      </div>
+    </section>
+
+    <section class="panel" style="margin-top:16px">
+      <h3>Vendor Distribution by Country</h3>
+      <div class="mapBox" id="map"></div>
+    </section>
+
+    <footer>
+      <strong>Notes:</strong>
+      <ul>
+        <li>Profitability = revenue proxy (sum of sales × price) over the selected range.</li>
+        <li>Ratings are lightly time-varying around a product’s base rating.</li>
+        <li>Map circles and counts reflect product distribution by country (proxy for vendor distribution in this dataset).</li>
+      </ul>
+    </footer>
+  </main>
+
+  <script>
+    // -----------------------------------------------------------
+    // Data section
+    // -----------------------------------------------------------
+    // Months (fixed 12-month window)
+    const MONTHS = [
+      "2024-09","2024-10","2024-11","2024-12",
+      "2025-01","2025-02","2025-03","2025-04",
+      "2025-05","2025-06","2025-07","2025-08"
+    ];
+    const MONTH_DATES = MONTHS.map(m => new Date(m + "-01"));
+
+    // Country centers for map (approximate)
+    const COUNTRY_CENTER = {
+      "United States": {lat:39.8, lon:-98.6, code:"USA"},
+      "United Kingdom": {lat:55.4, lon:-3.4, code:"GBR"},
+      "Canada": {lat:56.13, lon:-106.35, code:"CAN"},
+      "Germany": {lat:51.17, lon:10.45, code:"DEU"},
+      "France": {lat:46.23, lon:2.21, code:"FRA"},
+      "Italy": {lat:41.87, lon:12.57, code:"ITA"},
+      "Spain": {lat:40.46, lon:-3.75, code:"ESP"},
+      "Egypt": {lat:26.82, lon:30.80, code:"EGY"},
+      "India": {lat:20.59, lon:78.96, code:"IND"},
+      "Australia": {lat:-25.27, lon:133.77, code:"AUS"},
+      "Brazil": {lat:-14.23, lon:-51.93, code:"BRA"},
+      "Mexico": {lat:23.63, lon:-102.55, code:"MEX"},
+      "Turkey": {lat:38.96, lon:35.24, code:"TUR"},
+      "Poland": {lat:51.92, lon:19.14, code:"POL"},
+      "Netherlands": {lat:52.13, lon:5.29, code:"NLD"},
+      "Japan": {lat:36.20, lon:138.25, code:"JPN"}
+    };
+
+    // Deterministic PRNG from string (to keep trends stable each load)
+    function cyrb128(str) {
+      let h1 = 1779033703, h2 = 3144134277, h3 = 1013904242, h4 = 2773480762;
+      for (let i = 0, k; i < str.length; i++) {
+        k = str.charCodeAt(i);
+        h1 = h2 ^ Math.imul(h1 ^ k, 597399067);
+        h2 = h3 ^ Math.imul(h2 ^ k, 2869860233);
+        h3 = h4 ^ Math.imul(h3 ^ k, 951274213);
+        h4 = h1 ^ Math.imul(h4 ^ k, 2716044179);
+      }
+      h1 = Math.imul(h3 ^ (h1 >>> 18), 597399067);
+      h2 = Math.imul(h4 ^ (h2 >>> 22), 2869860233);
+      h3 = Math.imul(h1 ^ (h3 >>> 17), 951274213);
+      h4 = Math.imul(h2 ^ (h4 >>> 19), 2716044179);
+      return [(h1^h2^h3^h4)>>>0, (h2^h1)>>>0, (h3^h1)>>>0, (h4^h1)>>>0];
+    }
+    function mulberry32(a) {
+      return function() {
+        let t = a += 0x6D2B79F5;
+        t = Math.imul(t ^ t >>> 15, t | 1);
+        t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+        return ((t ^ t >>> 14) >>> 0) / 4294967296;
+      }
+    }
+
+    // Helper to clamp
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+    // 50 products across 5 categories.
+    // Each item: JSON object with required fields + generation seeds.
+    const productsData = [
+      // Laser Engraving & Cutting Designs (10)
+      { product_name:"Laser Mandala Pack", category:"Laser Engraving & Cutting Designs", price:8.99, trend_score:88, review_count:1250, rating:4.82, launch_date:"2023-11-10", country_of_seller:"United States", base_monthly:80, growth:0.030, volatility:0.18, rating_drift:0.0005 },
+      { product_name:"Minimalist Coaster SVG", category:"Laser Engraving & Cutting Designs", price:4.99, trend_score:76, review_count:820, rating:4.70, launch_date:"2024-03-05", country_of_seller:"Germany", base_monthly:60, growth:0.020, volatility:0.16, rating_drift:0.0003 },
+      { product_name:"Wedding Acrylic Sign Templates", category:"Laser Engraving & Cutting Designs", price:12.99, trend_score:84, review_count:570, rating:4.86, launch_date:"2024-02-01", country_of_seller:"United Kingdom", base_monthly:55, growth:0.040, volatility:0.22, rating_drift:0.0004 },
+      { product_name:"Geometric Keychain Set", category:"Laser Engraving & Cutting Designs", price:5.99, trend_score:71, review_count:640, rating:4.64, launch_date:"2024-05-12", country_of_seller:"Canada", base_monthly:70, growth:0.010, volatility:0.15, rating_drift:-0.0001 },
+      { product_name:"Floral Bookmark Engraves", category:"Laser Engraving & Cutting Designs", price:6.99, trend_score:79, review_count:410, rating:4.77, launch_date:"2024-01-19", country_of_seller:"France", base_monthly:50, growth:0.025, volatility:0.18, rating_drift:0.0002 },
+      { product_name:"Pet Tag Bundle", category:"Laser Engraving & Cutting Designs", price:4.49, trend_score:82, review_count:1360, rating:4.82, launch_date:"2023-10-05", country_of_seller:"United States", base_monthly:110, growth:0.015, volatility:0.14, rating_drift:0.0002 },
+      { product_name:"Kitchen Labels Engrave", category:"Laser Engraving & Cutting Designs", price:7.99, trend_score:80, review_count:920, rating:4.73, launch_date:"2024-04-01", country_of_seller:"Italy", base_monthly:90, growth:0.020, volatility:0.17, rating_drift:0.0001 },
+      { product_name:"Ornament Layered Files", category:"Laser Engraving & Cutting Designs", price:9.99, trend_score:83, review_count:510, rating:4.71, launch_date:"2023-12-01", country_of_seller:"Spain", base_monthly:65, growth:0.030, volatility:0.20, rating_drift:0.0004 },
+      { product_name:"Leather Patch Patterns", category:"Laser Engraving & Cutting Designs", price:8.49, trend_score:67, review_count:300, rating:4.60, launch_date:"2024-06-15", country_of_seller:"Poland", base_monthly:40, growth:0.018, volatility:0.18, rating_drift:-0.0002 },
+      { product_name:"3D Lamp Illusion Files", category:"Laser Engraving & Cutting Designs", price:11.99, trend_score:72, review_count:280, rating:4.68, launch_date:"2024-07-10", country_of_seller:"Turkey", base_monthly:30, growth:0.045, volatility:0.25, rating_drift:0.0005 },
+
+      // Stock Photos & Customization (10)
+      { product_name:"Rustic Farmhouse Bundle", category:"Stock Photos & Customization", price:14.99, trend_score:74, review_count:640, rating:4.75, launch_date:"2023-09-20", country_of_seller:"United States", base_monthly:35, growth:0.020, volatility:0.16, rating_drift:0.0003 },
+      { product_name:"Urban Night Pack", category:"Stock Photos & Customization", price:12.99, trend_score:69, review_count:520, rating:4.68, launch_date:"2024-02-15", country_of_seller:"United Kingdom", base_monthly:45, growth:0.015, volatility:0.18, rating_drift:0.0002 },
+      { product_name:"Boho Portrait Presets", category:"Stock Photos & Customization", price:9.99, trend_score:78, review_count:780, rating:4.72, launch_date:"2023-11-08", country_of_seller:"Canada", base_monthly:60, growth:0.025, volatility:0.20, rating_drift:0.0004 },
+      { product_name:"Food Blogger Set", category:"Stock Photos & Customization", price:16.99, trend_score:86, review_count:860, rating:4.81, launch_date:"2023-12-02", country_of_seller:"France", base_monthly:55, growth:0.030, volatility:0.22, rating_drift:0.0005 },
+      { product_name:"Vintage Film Grain", category:"Stock Photos & Customization", price:7.99, trend_score:68, review_count:420, rating:4.61, launch_date:"2024-01-15", country_of_seller:"Germany", base_monthly:70, growth:0.010, volatility:0.17, rating_drift:-0.0001 },
+      { product_name:"Tropical Travel Pack", category:"Stock Photos & Customization", price:13.99, trend_score:77, review_count:540, rating:4.70, launch_date:"2023-10-28", country_of_seller:"Spain", base_monthly:50, growth:0.022, volatility:0.20, rating_drift:0.0004 },
+      { product_name:"Product Mockups Minimal", category:"Stock Photos & Customization", price:19.99, trend_score:85, review_count:920, rating:4.83, launch_date:"2024-03-03", country_of_seller:"Italy", base_monthly:40, growth:0.030, volatility:0.23, rating_drift:0.0005 },
+      { product_name:"Pastel Backgrounds", category:"Stock Photos & Customization", price:5.99, trend_score:66, review_count:380, rating:4.59, launch_date:"2024-04-20", country_of_seller:"Netherlands", base_monthly:65, growth:0.020, volatility:0.18, rating_drift:0.0001 },
+      { product_name:"Sport Fitness Stock", category:"Stock Photos & Customization", price:11.99, trend_score:73, review_count:290, rating:4.66, launch_date:"2024-05-25", country_of_seller:"Brazil", base_monthly:30, growth:0.035, volatility:0.23, rating_drift:0.0005 },
+      { product_name:"Kids Party Set", category:"Stock Photos & Customization", price:9.49, trend_score:79, review_count:610, rating:4.74, launch_date:"2024-01-02", country_of_seller:"Australia", base_monthly:55, growth:0.028, volatility:0.20, rating_drift:0.0004 },
+
+      // SVG Files (10)
+      { product_name:"200 Cricut Monogram SVG", category:"SVG Files", price:8.49, trend_score:90, review_count:2350, rating:4.84, launch_date:"2023-08-15", country_of_seller:"United States", base_monthly:120, growth:0.020, volatility:0.14, rating_drift:0.0002 },
+      { product_name:"Holiday Icon Set", category:"SVG Files", price:6.99, trend_score:88, review_count:1980, rating:4.81, launch_date:"2023-10-10", country_of_seller:"Canada", base_monthly:150, growth:0.015, volatility:0.16, rating_drift:0.0001 },
+      { product_name:"Funny Quote Bundle", category:"SVG Files", price:3.99, trend_score:87, review_count:2100, rating:4.78, launch_date:"2023-11-05", country_of_seller:"United Kingdom", base_monthly:180, growth:0.010, volatility:0.18, rating_drift:0.0001 },
+      { product_name:"Kitchen SVG Phrases", category:"SVG Files", price:5.99, trend_score:82, review_count:1600, rating:4.72, launch_date:"2024-01-22", country_of_seller:"United States", base_monthly:95, growth:0.017, volatility:0.16, rating_drift:0.0002 },
+      { product_name:"Floral Wreath SVG", category:"SVG Files", price:7.49, trend_score:89, review_count:1750, rating:4.80, launch_date:"2023-12-08", country_of_seller:"Germany", base_monthly:130, growth:0.020, volatility:0.15, rating_drift:0.0003 },
+      { product_name:"Camping Adventure SVG", category:"SVG Files", price:6.49, trend_score:78, review_count:820, rating:4.68, launch_date:"2024-02-02", country_of_seller:"Poland", base_monthly:90, growth:0.020, volatility:0.16, rating_drift:0.0003 },
+      { product_name:"Teacher Appreciation SVG", category:"SVG Files", price:4.99, trend_score:80, review_count:980, rating:4.71, launch_date:"2024-03-10", country_of_seller:"United States", base_monthly:85, growth:0.018, volatility:0.18, rating_drift:0.0002 },
+      { product_name:"Baby Shower SVG", category:"SVG Files", price:5.49, trend_score:83, review_count:1100, rating:4.73, launch_date:"2023-11-20", country_of_seller:"Spain", base_monthly:110, growth:0.025, volatility:0.17, rating_drift:0.0003 },
+      { product_name:"Halloween Spooky SVG", category:"SVG Files", price:6.49, trend_score:75, review_count:740, rating:4.66, launch_date:"2024-04-05", country_of_seller:"United States", base_monthly:70, growth:0.020, volatility:0.22, rating_drift:0.0002 },
+      { product_name:"Christmas Ornament SVG", category:"SVG Files", price:6.99, trend_score:85, review_count:920, rating:4.76, launch_date:"2024-05-01", country_of_seller:"United States", base_monthly:75, growth:0.030, volatility:0.24, rating_drift:0.0004 },
+
+      // Ancient Rural & Pharaonic Images (10)
+      { product_name:"Pharaonic Glyphs Pack", category:"Ancient Rural & Pharaonic Images", price:17.99, trend_score:84, review_count:610, rating:4.79, launch_date:"2023-10-12", country_of_seller:"Egypt", base_monthly:40, growth:0.035, volatility:0.22, rating_drift:0.0004 },
+      { product_name:"Nile Village Scenes", category:"Ancient Rural & Pharaonic Images", price:14.49, trend_score:77, review_count:420, rating:4.71, launch_date:"2024-01-10", country_of_seller:"Egypt", base_monthly:35, growth:0.030, volatility:0.20, rating_drift:0.0002 },
+      { product_name:"Ancient Pottery Textures", category:"Ancient Rural & Pharaonic Images", price:9.99, trend_score:70, review_count:380, rating:4.63, launch_date:"2024-02-01", country_of_seller:"Italy", base_monthly:50, growth:0.020, volatility:0.19, rating_drift:0.0001 },
+      { product_name:"Papyrus Backgrounds", category:"Ancient Rural & Pharaonic Images", price:8.99, trend_score:73, review_count:410, rating:4.66, launch_date:"2023-11-01", country_of_seller:"Egypt", base_monthly:45, growth:0.025, volatility:0.20, rating_drift:0.0002 },
+      { product_name:"Sarcophagus Illustrations", category:"Ancient Rural & Pharaonic Images", price:19.99, trend_score:82, review_count:320, rating:4.78, launch_date:"2024-03-15", country_of_seller:"United Kingdom", base_monthly:25, growth:0.040, volatility:0.25, rating_drift:0.0005 },
+      { product_name:"Temple Relief Vectors", category:"Ancient Rural & Pharaonic Images", price:12.99, trend_score:75, review_count:460, rating:4.69, launch_date:"2023-12-15", country_of_seller:"Germany", base_monthly:38, growth:0.028, volatility:0.18, rating_drift:0.0003 },
+      { product_name:"Hieratic Script Brushes", category:"Ancient Rural & Pharaonic Images", price:7.99, trend_score:68, review_count:520, rating:4.60, launch_date:"2024-04-25", country_of_seller:"Egypt", base_monthly:60, growth:0.015, volatility:0.20, rating_drift:-0.0001 },
+      { product_name:"Desert Caravan Photos", category:"Ancient Rural & Pharaonic Images", price:11.99, trend_score:72, review_count:300, rating:4.66, launch_date:"2024-01-30", country_of_seller:"Turkey", base_monthly:30, growth:0.030, volatility:0.21, rating_drift:0.0003 },
+      { product_name:"Coptic Ornament Patterns", category:"Ancient Rural & Pharaonic Images", price:10.49, trend_score:71, review_count:280, rating:4.64, launch_date:"2024-02-12", country_of_seller:"France", base_monthly:27, growth:0.032, volatility:0.19, rating_drift:0.0002 },
+      { product_name:"Oasis Watercolor Set", category:"Ancient Rural & Pharaonic Images", price:9.49, trend_score:69, review_count:310, rating:4.65, launch_date:"2023-12-01", country_of_seller:"Spain", base_monthly:45, growth:0.020, volatility:0.18, rating_drift:0.0002 },
+
+      // Canva Templates (10)
+      { product_name:"Coaching Instagram Kit", category:"Canva Templates", price:19.99, trend_score:88, review_count:980, rating:4.83, launch_date:"2023-11-01", country_of_seller:"United States", base_monthly:70, growth:0.030, volatility:0.22, rating_drift:0.0005 },
+      { product_name:"Etsy Shop Branding Kit", category:"Canva Templates", price:24.99, trend_score:92, review_count:860, rating:4.86, launch_date:"2024-01-18", country_of_seller:"Canada", base_monthly:50, growth:0.035, volatility:0.25, rating_drift:0.0006 },
+      { product_name:"Real Estate Flyer Set", category:"Canva Templates", price:15.99, trend_score:81, review_count:520, rating:4.74, launch_date:"2024-02-28", country_of_seller:"United States", base_monthly:40, growth:0.025, volatility:0.18, rating_drift:0.0003 },
+      { product_name:"Resume & Cover Letter", category:"Canva Templates", price:9.99, trend_score:83, review_count:1240, rating:4.76, launch_date:"2023-09-25", country_of_seller:"India", base_monthly:85, growth:0.020, volatility:0.17, rating_drift:0.0002 },
+      { product_name:"Course Workbook Template", category:"Canva Templates", price:18.99, trend_score:86, review_count:740, rating:4.79, launch_date:"2023-12-10", country_of_seller:"United Kingdom", base_monthly:55, growth:0.028, volatility:0.20, rating_drift:0.0004 },
+      { product_name:"Planner Template Bundle", category:"Canva Templates", price:14.99, trend_score:79, review_count:980, rating:4.71, launch_date:"2023-10-08", country_of_seller:"Australia", base_monthly:90, growth:0.015, volatility:0.15, rating_drift:0.0002 },
+      { product_name:"Pricing Guide Template", category:"Canva Templates", price:12.49, trend_score:82, review_count:610, rating:4.73, launch_date:"2024-03-05", country_of_seller:"United States", base_monthly:75, growth:0.020, volatility:0.18, rating_drift:0.0002 },
+      { product_name:"Pinterest Pin Templates", category:"Canva Templates", price:11.49, trend_score:80, review_count:540, rating:4.72, launch_date:"2024-02-04", country_of_seller:"Netherlands", base_monthly:80, growth:0.022, volatility:0.19, rating_drift:0.0003 },
+      { product_name:"YouTube Thumbnail Pack", category:"Canva Templates", price:8.99, trend_score:78, review_count:730, rating:4.69, launch_date:"2024-01-08", country_of_seller:"India", base_monthly:95, growth:0.018, volatility:0.17, rating_drift:0.0002 },
+      { product_name:"Lead Magnet eBook Kit", category:"Canva Templates", price:16.99, trend_score:85, review_count:660, rating:4.77, launch_date:"2023-12-02", country_of_seller:"United States", base_monthly:65, growth:0.027, volatility:0.20, rating_drift:0.0004 }
+    ];
+
+    // -----------------------------------------------------------
+    // Generate monthly trends for each product (12 months)
+    // Each product gets: months: [{month, sales, rating}], monthly_sales (last), etc.
+    // -----------------------------------------------------------
+    const PARSE_DATE = d => new Date(d);
+    function generateTrendsForProduct(p) {
+      const start = MONTH_DATES[0];
+      const launch = PARSE_DATE(p.launch_date);
+      const seed = cyrb128(p.product_name + "|" + p.price)[0];
+      const rand = mulberry32(seed);
+
+      const months = [];
+      let effectiveIndex = 0; // counts months since launch within our 12-month window
+
+      for (let i = 0; i < MONTHS.length; i++) {
+        const mDate = MONTH_DATES[i];
+        if (mDate < new Date(launch.getFullYear(), launch.getMonth(), 1)) {
+          // Pre-launch in this window: no sales; rating near base
+          months.push({ month: MONTHS[i], sales: 0, rating: clamp(p.rating + (rand()-0.5)*0.05, 3.9, 5.0) });
+          continue;
+        }
+        const growthFactor = Math.pow(1 + p.growth, effectiveIndex);
+        const noise = (rand() - 0.5) * 2 * p.volatility; // -vol..+vol
+        let sales = Math.round(clamp(p.base_monthly * growthFactor * (1 + noise), 0, 99999));
+        // add gentle seasonality (slight bump around Nov/Dec)
+        const mm = mDate.getMonth()+1;
+        const holidayBoost = (mm === 11 || mm === 12) ? 1.08 : 1.0;
+        sales = Math.round(sales * holidayBoost);
+
+        const ratingNoise = (rand() - 0.5) * 0.05;
+        const rating = clamp(p.rating + p.rating_drift * effectiveIndex + ratingNoise, 4.1, 5.0);
+
+        months.push({ month: MONTHS[i], sales, rating });
+        effectiveIndex++;
+      }
+      p.months = months;
+      p.monthly_sales = months[months.length-1].sales;
+      // Keep rating as product's latest rolling rating
+      p.rating = months[months.length-1].rating;
+      return p;
+    }
+    productsData.forEach(generateTrendsForProduct);
+
+    // -----------------------------------------------------------
+    // Utilities: filtering, range, stats, formatting
+    // -----------------------------------------------------------
+    function getSelectedValues() {
+      return {
+        category: document.getElementById('categorySelect').value,
+        months: parseInt(document.getElementById('monthsSelect').value, 10),
+        sortBy: document.getElementById('sortSelect').value,
+        lineMetric: document.getElementById('metricSelect').value,
+        topN: parseInt(document.getElementById('topNSelect').value, 10)
+      };
+    }
+    function filterByCategory(cat) {
+      if (cat === 'All') return productsData;
+      return productsData.filter(p => p.category === cat);
+    }
+    function getRangeIndices(monthCount) {
+      const end = MONTHS.length;
+      const start = Math.max(0, end - monthCount);
+      return { start, end };
+    }
+    function sumSalesInRange(p, r) {
+      let s = 0;
+      for (let i = r.start; i < r.end; i++) s += p.months[i].sales;
+      return s;
+    }
+    function avgRatingInRange(p, r) {
+      let s = 0, n = 0;
+      for (let i = r.start; i < r.end; i++) {
+        s += p.months[i].rating;
+        n++;
+      }
+      return n ? s/n : 0;
+    }
+    function revenueInRange(p, r) {
+      return sumSalesInRange(p, r) * p.price;
+    }
+    function currency(v) {
+      return "$" + v.toLocaleString(undefined, {maximumFractionDigits:0});
+    }
+    function number(v) {
+      return v.toLocaleString();
+    }
+    function pct(v) {
+      return (v>=0?"+":"") + v.toFixed(1) + "%";
+    }
+
+    function computeStats(products, r) {
+      const n = products.length || 1;
+      const avgPrice = products.reduce((a,p)=>a+p.price,0)/n;
+      const avgRating = products.reduce((a,p)=>a+avgRatingInRange(p,r),0)/n;
+
+      // sales + revenue over range
+      let totalSales = 0, totalRevenue = 0;
+      for (const p of products) {
+        totalSales += sumSalesInRange(p, r);
+        totalRevenue += revenueInRange(p, r);
+      }
+      // growth across window: compare first vs last month totals
+      let firstSum = 0, lastSum = 0;
+      for (const p of products) {
+        firstSum += p.months[r.start].sales;
+        lastSum  += p.months[r.end-1].sales;
+      }
+      const growth = firstSum > 0 ? ((lastSum - firstSum) / firstSum) * 100 : (lastSum > 0 ? 100 : 0);
+
+      return {
+        products: n,
+        avgPrice,
+        avgRating,
+        totalSales,
+        totalRevenue,
+        growth
+      };
+    }
+
+    // -----------------------------------------------------------
+    // Charts
+    // -----------------------------------------------------------
+    let lineChart, barChart;
+
+    function colorFor(i, alpha=0.85) {
+      const hue = (i*57) % 360;
+      return `hsla(${hue} 80% 60% / ${alpha})`;
+    }
+
+    function buildLineChart(products, r, metric, topN, sortBy) {
+      const labels = MONTHS.slice(r.start, r.end);
+
+      // score for sorting
+      const score = (p)=>{
+        if (sortBy === 'rating') return avgRatingInRange(p, r);
+        if (sortBy === 'profitability') return revenueInRange(p, r);
+        return sumSalesInRange(p, r); // sales
+      };
+      const ranked = [...products].sort((a,b)=>score(b)-score(a)).slice(0, topN);
+
+      const datasets = ranked.map((p, i) => {
+        const data = p.months.slice(r.start, r.end).map(m => metric === 'rating' ? m.rating : m.sales);
+        return {
+          label: p.product_name,
+          data,
+          fill:false,
+          borderColor: colorFor(i, 0.9),
+          backgroundColor: colorFor(i, 0.25),
+          tension: 0.25,
+          pointRadius: 2
+        };
+      });
+
+      const ctx = document.getElementById('lineChart').getContext('2d');
+      if (lineChart) lineChart.destroy();
+      lineChart = new Chart(ctx, {
+        type: 'line',
+        data: { labels, datasets },
+        options: {
+          responsive:true, maintainAspectRatio:false,
+          plugins:{
+            legend:{ position:'bottom', labels:{ color:'#dfe3ff', boxWidth:12 } },
+            tooltip:{ mode:'index', intersect:false }
+          },
+          scales:{
+            x:{ ticks:{ color:'#c9d0ff' }, grid:{ color:'rgba(255,255,255,.06)'} },
+            y:{
+              beginAtZero:true,
+              ticks:{ color:'#c9d0ff' },
+              grid:{ color:'rgba(255,255,255,.06)'},
+              title:{ display:true, text: metric==='rating'?'Rating':'Sales', color:'#c9d0ff'}
+            }
+          }
+        }
+      });
+    }
+
+    function buildBarChart(products, r, sortBy, currentCategory, topN) {
+      const ctx = document.getElementById('barChart').getContext('2d');
+      if (barChart) barChart.destroy();
+
+      // Decide: compare categories if "All" else products in that category
+      if (currentCategory === 'All') {
+        const byCat = {};
+        for (const p of products) {
+          if (!byCat[p.category]) byCat[p.category] = { sales:0, ratingSum:0, ratingN:0, revenue:0 };
+          byCat[p.category].sales += sumSalesInRange(p, r);
+          byCat[p.category].ratingSum += avgRatingInRange(p, r);
+          byCat[p.category].ratingN += 1;
+          byCat[p.category].revenue += revenueInRange(p, r);
+        }
+        const labels = Object.keys(byCat);
+        const values = labels.map(cat => {
+          if (sortBy==='rating') {
+            const avgR = byCat[cat].ratingN ? byCat[cat].ratingSum/byCat[cat].ratingN : 0;
+            return avgR;
+          }
+          if (sortBy==='profitability') return byCat[cat].revenue;
+          return byCat[cat].sales;
+        });
+
+        barChart = new Chart(ctx, {
+          type:'bar',
+          data:{
+            labels,
+            datasets:[{
+              label: sortBy==='rating'?'Avg Rating':'Total ' + (sortBy==='profitability'?'Revenue':'Sales'),
+              data: values,
+              backgroundColor: labels.map((_,i)=>colorFor(i, 0.55)),
+              borderColor: labels.map((_,i)=>colorFor(i, 0.95)),
+              borderWidth:1
+            }]
+          },
+          options:{
+            responsive:true, maintainAspectRatio:false,
+            plugins:{ legend:{display:false}, tooltip:{} },
+            scales:{
+              x:{ ticks:{ color:'#c9d0ff' }, grid:{ color:'rgba(255,255,255,.06)'} },
+              y:{ beginAtZero:true, ticks:{ color:'#c9d0ff' }, grid:{ color:'rgba(255,255,255,.06)'} }
+            }
+          }
+        });
+      } else {
+        // Compare top products inside the chosen category
+        const score = (p)=>{
+          if (sortBy==='rating') return avgRatingInRange(p, r);
+          if (sortBy==='profitability') return revenueInRange(p, r);
+          return sumSalesInRange(p, r);
+        };
+        const ranked = [...products].sort((a,b)=>score(b)-score(a)).slice(0, topN);
+        const labels = ranked.map(p=>p.product_name);
+        const values = ranked.map(p=> {
+          if (sortBy==='rating') return avgRatingInRange(p, r);
+          if (sortBy==='profitability') return revenueInRange(p, r);
+          return sumSalesInRange(p, r);
+        });
+
+        barChart = new Chart(ctx, {
+          type:'bar',
+          data:{
+            labels,
+            datasets:[{
+              label: sortBy==='rating'?'Avg Rating':'Total ' + (sortBy==='profitability'?'Revenue':'Sales'),
+              data: values,
+              backgroundColor: labels.map((_,i)=>colorFor(i, 0.55)),
+              borderColor: labels.map((_,i)=>colorFor(i, 0.95)),
+              borderWidth:1
+            }]
+          },
+          options:{
+            responsive:true, maintainAspectRatio:false,
+            plugins:{ legend:{display:false}, tooltip:{} },
+            scales:{
+              x:{ ticks:{ color:'#c9d0ff' }, grid:{ color:'rgba(255,255,255,.06)'} },
+              y:{ beginAtZero:true, ticks:{ color:'#c9d0ff' }, grid:{ color:'rgba(255,255,255,.06)'} }
+            }
+          }
+        });
+      }
+    }
+
+    // -----------------------------------------------------------
+    // Map (Plotly scattergeo) — vendor distribution by country
+    // -----------------------------------------------------------
+    function buildMap(products, r) {
+      // Aggregate products by country
+      const byCountry = {};
+      for (const p of products) {
+        const c = p.country_of_seller;
+        if (!COUNTRY_CENTER[c]) continue;
+        if (!byCountry[c]) byCountry[c] = { count:0, sales:0, ratingSum:0, ratingN:0 };
+        byCountry[c].count += 1;
+        byCountry[c].sales += sumSalesInRange(p, r);
+        byCountry[c].ratingSum += avgRatingInRange(p, r);
+        byCountry[c].ratingN += 1;
+      }
+      const countries = Object.keys(byCountry);
+      const lats = countries.map(c=>COUNTRY_CENTER[c].lat);
+      const lons = countries.map(c=>COUNTRY_CENTER[c].lon);
+      const counts = countries.map(c=>byCountry[c].count);
+      const avgRatings = countries.map(c=> byCountry[c].ratingN ? (byCountry[c].ratingSum/byCountry[c].ratingN) : 0);
+      const totalSales = countries.map(c=>byCountry[c].sales);
+
+      // Marker size scaling
+      const maxCount = counts.length ? Math.max(...counts) : 1;
+      const sizes = counts.map(c => 8 + 24 * Math.sqrt(c / maxCount));
+
+      const text = countries.map((c,i)=> `${c}<br>Products: ${counts[i]}<br>Avg rating: ${avgRatings[i].toFixed(2)}<br>Total sales: ${number(totalSales[i])}`);
+
+      const data = [{
+        type:'scattergeo',
+        mode:'markers',
+        lat:lats,
+        lon:lons,
+        text:text,
+        hoverinfo:'text',
+        marker:{
+          size:sizes,
+          color: counts.map((_,i)=>`hsl(${(i*57)%360}, 80%, 55%)`),
+          line:{color:'rgba(255,255,255,.8)', width:1},
+          opacity:0.9
+        }
+      }];
+
+      const layout = {
+        paper_bgcolor: 'rgba(0,0,0,0)',
+        plot_bgcolor: 'rgba(0,0,0,0)',
+        geo:{
+          scope:'world',
+          showland:true,
+          landcolor:'#0d1126',
+          showocean:true,
+          oceancolor:'#0a0d1f',
+          countrycolor:'rgba(255,255,255,.25)',
+          showcountries:true,
+          projection:{type:'natural earth'}
+        },
+        margin:{l:0,r:0,t:0,b:0}
+      };
+      Plotly.react('map', data, layout, {displayModeBar:false, responsive:true});
+    }
+
+    // -----------------------------------------------------------
+    // Update UI and Stats
+    // -----------------------------------------------------------
+    function updateStats(stats) {
+      document.getElementById('statProducts').textContent = number(stats.products);
+      document.getElementById('statAvgPrice').textContent = "$" + stats.avgPrice.toFixed(2);
+      document.getElementById('statAvgRating').textContent = stats.avgRating.toFixed(2);
+      document.getElementById('statSales').textContent = number(stats.totalSales);
+      document.getElementById('statRevenue').textContent = currency(stats.totalRevenue);
+      const growthEl = document.getElementById('statGrowth');
+      growthEl.textContent = pct(stats.growth);
+      growthEl.style.color = stats.growth>=0 ? 'var(--ok)' : 'var(--bad)';
+    }
+
+    function refreshAll() {
+      const { category, months, sortBy, lineMetric, topN } = getSelectedValues();
+      const r = getRangeIndices(months);
+      const filtered = filterByCategory(category);
+
+      const stats = computeStats(filtered, r);
+      updateStats(stats);
+
+      buildLineChart(filtered, r, lineMetric, topN, sortBy);
+      buildBarChart(filtered, r, sortBy, category, topN);
+      buildMap(filtered, r);
+    }
+
+    // -----------------------------------------------------------
+    // Events
+    // -----------------------------------------------------------
+    document.getElementById('categorySelect').addEventListener('change', refreshAll);
+    document.getElementById('monthsSelect').addEventListener('change', refreshAll);
+    document.getElementById('sortSelect').addEventListener('change', refreshAll);
+    document.getElementById('metricSelect').addEventListener('change', refreshAll);
+    document.getElementById('topNSelect').addEventListener('change', refreshAll);
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      document.getElementById('categorySelect').value = 'All';
+      document.getElementById('monthsSelect').value = '12';
+      document.getElementById('sortSelect').value = 'sales';
+      document.getElementById('metricSelect').value = 'sales';
+      document.getElementById('topNSelect').value = '5';
+      refreshAll();
+    });
+
+    // Initial render
+    refreshAll();
+  </script>
+
+  <!--
+    Implementation notes:
+
+    Libraries used and why?
+    - Chart.js: Lightweight, simple API, excellent for responsive line and bar charts. Easy to style and update dynamically.
+    - Plotly.js: Provides high-quality geographic plotting without extra CSS (unlike Leaflet which typically needs its own CSS and tiles). Using scattergeo lets us size bubbles by country counts quickly.
+
+    Interaction implementation:
+    - Controls (selects/buttons) are bound to event listeners that call refreshAll().
+    - refreshAll() reads current filters, slices the date range, filters by category,
+      computes stats (average price, rating, sales, revenue, and growth), then rebuilds charts and the map.
+    - Sorting is applied to pick top-N products for line/bar charts based on: total sales, average rating, or total revenue in the selected window.
+    - All charts are fully redrawn via Chart.js/Plotly react/destroy APIs to keep state consistent.
+  -->
+</body>
+</html>
+```
+
+Want me to tailor the seed data for specific sub-niches (e.g., stronger seasonality for holiday SVGs or wedding templates)?
